@@ -41,9 +41,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.4.0
       - run: pnpm install --frozen-lockfile
       - run: supabase start
       - run: supabase test db
