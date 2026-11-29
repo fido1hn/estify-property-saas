@@ -1,0 +1,24 @@
+{
+  "organizations": [
+    {
+      "key": "org-a",
+      "users": [
+        { "key": "owner-a", "role": "owner" },
+        { "key": "admin-a", "role": "admin" },
+        { "key": "staff-a-assigned", "role": "staff", "propertyAssignment": "property-a" },
+        { "key": "staff-a-unassigned", "role": "staff", "propertyAssignment": null },
+        { "key": "tenant-a", "role": "tenant", "unit": "unit-a" }
+      ]
+    },
+    {
+      "key": "org-b",
+      "users": [
+        { "key": "owner-b", "role": "owner" },
+        { "key": "admin-b", "role": "admin" },
+        { "key": "staff-b", "role": "staff", "propertyAssignment": "property-b" },
+        { "key": "tenant-b", "role": "tenant", "unit": "unit-b" }
+      ]
+    }
+  ],
+  "unaffiliatedUser": { "key": "no-membership", "role": null }
+}
