@@ -7,7 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "seed": "tsx seed-db.ts"
+    "seed": "tsx seed-db.ts",
+    "test:seed-safety": "node --test scripts/seed-safety.test.mjs",
+    "typecheck:frontend": "tsc --noEmit -p tsconfig.frontend.json",
+    "typecheck:seed": "tsc --noEmit -p tsconfig.seed.json",
+    "typecheck:edge:gemini": "deno check --config supabase/functions/gemini-analysis/deno.json supabase/functions/gemini-analysis/index.ts",
+    "verify:client-secrets": "node scripts/verify-client-secrets.mjs",
+    "verify:security": "pnpm build && pnpm verify:client-secrets"
   },
   "dependencies": {
     "@google/genai": "^1.38.0",

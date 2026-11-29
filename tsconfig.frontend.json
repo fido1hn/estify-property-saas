@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["App.tsx", "index.tsx", "components/**/*.tsx", "contexts/**/*.tsx", "hooks/**/*.ts", "pages/**/*.tsx", "services/**/*.ts", "types/**/*.ts", "utils/**/*.ts", "utils/**/*.tsx"]
+}

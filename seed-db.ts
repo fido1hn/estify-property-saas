@@ -5,20 +5,16 @@ import * as dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { Database } from './types/database.types';
+import { validateSeedConfig } from './scripts/seed-safety.mjs';
 
 // Load environment variables
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-dotenv.config({ path: join(__dirname, '.env') });
+dotenv.config({ path: join(__dirname, '.env.seed') });
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
-const supabaseServiceRoleKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
-
-if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
-  console.error('Error: Required environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_SERVICE_ROLE_KEY) must be set in .env file');
-  process.exit(1);
-}
+validateSeedConfig(process.env);
+const supabaseUrl = process.env.SUPABASE_URL!;
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 // Create admin client for auth and data operations (bypasses RLS)
 const supabase = createClient<Database>(supabaseUrl, supabaseServiceRoleKey, {
@@ -57,47 +53,14 @@ interface SeedUser {
   staffRole?: StaffRole; // Only for staff
 }
 
-async function deleteAllData() {
-  console.log('🗑️  Deleting all existing data...');
-  
-  try {
-    // Delete in reverse dependency order
-    await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('payments').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('invoices').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('maintenance_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('maintenance_requests').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('staff').delete().neq('user_id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('tenants').delete().neq('user_id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('units').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('properties').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('user_roles').delete().neq('user_id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('profiles').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    await supabase.from('organizations').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-
-    // Delete auth users
-    const { data: users, error: listError } = await adminSupabase.auth.admin.listUsers();
-    if (!listError && users) {
-      for (const user of users.users) {
-        // Only delete seed users to avoid wiping everything if running against a mixed env
-        if (user.email?.startsWith('seed_')) {
-             await adminSupabase.auth.admin.deleteUser(user.id);
-        }
-      }
-      console.log(`✅ Cleaned up old seed auth users`);
-    }
-    
-    console.log('✅ All data deleted successfully');
-  } catch (error) {
-    console.error('Error deleting data:', error);
-    // Don't throw, just continue. Tables might not exist or be empty.
-  }
+async function deleteSeedData() {
+  // Intentionally performs no deletion. Schema has no seed ownership marker.
 }
 
 async function createOrganization() {
     console.log('🏢 Creating Organization...');
     const { data, error } = await supabase.from('organizations').insert({
-        name: faker.company.name() + " Properties",
+        name: `[ESTIFY_SEED] ${faker.company.name()} Properties`,
     }).select().single();
 
     if (error) throw error;
@@ -135,21 +98,17 @@ async function seedProfilesAndRoles(users: SeedUser[], orgId: string) {
     // Create Profiles
     const profiles = users.map(u => ({
         id: u.id,
-        organization_id: orgId,
         email: u.email,
         full_name: u.fullName,
         avatar_url: faker.image.avatar(),
     }));
 
     const { error: profileError } = await supabase.from('profiles').insert(profiles);
-    if (profileError) {
-        console.error("Profile Error", profileError);
-        throw profileError;
-    }
+    if (profileError) throw profileError;
 
     // Create User Roles
     const userRoles = users.map(u => ({
-        user_id: u.id,
+        id: u.id,
         user_role: u.role
     }));
     
@@ -160,10 +119,8 @@ async function seedProfilesAndRoles(users: SeedUser[], orgId: string) {
     const staffUsers = users.filter(u => u.role === 'staff');
     if (staffUsers.length > 0) {
         const staffEntries = staffUsers.map(u => ({
-            user_id: u.id,
-            role: u.staffRole || 'manager',
+            id: u.id,
             status: 'active' as const,
-            phone_number: faker.phone.number(),
         }));
         const { error: staffError } = await supabase.from('staff').insert(staffEntries);
         if (staffError) throw staffError;
@@ -294,10 +251,7 @@ async function seedInvoices(orgId: string, tenants: any[], properties: any[], un
     }
 
      const { data, error } = await supabase.from('invoices').insert(invoices).select();
-     if (error) {
-         console.error("Invoice Error", error);
-         throw error;
-     } 
+    if (error) throw error;
      console.log(`✅ Created ${data.length} invoices`);
 }
 
@@ -305,7 +259,7 @@ async function seedInvoices(orgId: string, tenants: any[], properties: any[], un
 // Main Execution
 async function seed() {
     console.log('🌱 Starting Seed...');
-    await deleteAllData();
+    // The script is append-only until safe seed-owned cleanup is supported.
 
     // 1. Create Organization
     const org = await createOrganization();
@@ -355,6 +309,6 @@ async function seed() {
 }
 
 seed().catch(err => {
-    console.error("❌ Seed Failed:", err);
-    process.exit(1);
+    console.error("❌ Seed Failed:", err instanceof Error ? err.message : "Unknown error");
+    process.exitCode = 1;
 });
