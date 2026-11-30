@@ -20,7 +20,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:db": "supabase test db",
-    "test:db:local": "supabase start && supabase test db"
+    "test:db:local": "supabase start && supabase db reset --local && supabase test db"
   },
   "dependencies": {
     "@google/genai": "^1.38.0",
