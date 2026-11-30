@@ -15,9 +15,9 @@ select ok(
 );
 
 select is(
-  (select count(*)::integer from pg_policies where schemaname = 'public'),
-  0,
-  'E4.1 creates no RLS policies before E4.2'
+  (select count(distinct tablename)::integer from pg_policies where schemaname = 'public'),
+  28,
+  'every public table has an explicit E4.2 RLS policy'
 );
 
 select ok(
@@ -293,16 +293,18 @@ select ok(
   has_schema_privilege('anon', 'public', 'USAGE')
   and has_schema_privilege('authenticated', 'public', 'USAGE')
   and not has_schema_privilege('anon', 'private', 'USAGE')
-  and not has_schema_privilege('authenticated', 'private', 'USAGE')
+  and has_schema_privilege('authenticated', 'private', 'USAGE')
   and not has_schema_privilege('service_role', 'private', 'USAGE'),
-  'API schema is addressable while private helper schema is not exposed'
+  'private helper schema is available only to authenticated policy evaluation and not exposed by the API'
 );
 
 select ok(
-  not has_function_privilege('anon', 'private.reject_event_mutation()', 'EXECUTE')
-  and not has_function_privilege('authenticated', 'private.reject_event_mutation()', 'EXECUTE')
-  and not has_function_privilege('service_role', 'private.reject_event_mutation()', 'EXECUTE'),
-  'trigger helper has no direct client or service-role execute grant'
+  not has_function_privilege('authenticated', 'private.current_org_role(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.current_org_role(uuid)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'private.current_org_role(uuid)', 'EXECUTE')
+  and has_table_privilege('authenticated', 'private.authorization_scope', 'SELECT')
+  and not has_function_privilege('authenticated', 'private.reject_event_mutation()', 'EXECUTE'),
+  'authorization helpers are not client executable and policy scope view is available internally'
 );
 
 select * from finish();
