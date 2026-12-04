@@ -8,6 +8,14 @@ A property operations platform for property owners and property-management organ
 
 The product may support Nigerian property-management workflows and NGN amounts, but it should be designed cleanly enough to evolve for other markets. Verify the current schema and currency representation before changing anything.
 
+## Database milestone status (2026-12-04)
+
+The approved greenfield database is represented by three migrations: initial schema (`20261130000100`), authorization/RLS (`20261130000200`), and transactional organization/invitation/membership/staff/lease operations (`20261130000300`). E4.3.1 is implemented in the third migration and remains uncommitted until explicit approval. Its verified local baseline is 440 pgTAP assertions and 16 independent-session concurrency scenarios.
+
+The database milestone is not application integration: the React app still queries the legacy `user_roles` contract. Wire Auth, organization selection, invitations, staff/property assignment and lease UI/services to the new membership/RPC model before claiming those database flows are available end to end. Do not modify the approved E3 architecture to make the current app appear integrated.
+
+Before production readiness, resolve or implement: immediate staff access revocation despite unresolved maintenance assignments; same-day cancellation semantics for a scheduled lease beginning today; invitation email delivery; invoice generation; payment/allocation/refund operations; maintenance and messaging transactions; and frontend integration. Historical non-void lease relationships for leasing-staff tenant invitations and creator authorization revalidation at redemption remain documented implementation behavior, not explicit E3 requirements.
+
 ## Current project baseline (from prior repository inspection)
 - Public repository: https://github.com/fido1hn/estify-property-saas
 - React + TypeScript + Vite frontend.

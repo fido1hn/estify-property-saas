@@ -14,9 +14,9 @@ This repository is both a working product prototype and a full-stack engineering
 | Area | Current status |
 | --- | --- |
 | Authentication and role-aware routing | Implemented for owner, admin, staff and tenant roles |
-| Organization setup | Implemented as a core owner workflow |
+| Organization setup | Partial | Owner UI exists; greenfield bootstrap and membership RPCs are implemented, but frontend integration still uses the legacy `user_roles` contract |
 | Properties and units | Owner/admin CRUD and unit management are implemented |
-| Tenant and staff invitations | Invite creation and redemption Edge Functions exist |
+| Tenant and staff invitations | Partial | Legacy UI/Edge Function paths remain; the greenfield database has separate transactional organization and tenant invitation lifecycles that are not yet integrated with the app |
 | Maintenance | Page and data operations exist; parts of the workflow still use placeholders |
 | Invoices and payments | Schema and basic invoice UI/data operations exist; no complete payment integration |
 | Messages | Basic database-backed chat UI exists |
@@ -36,14 +36,15 @@ Supabase JavaScript client
   |-- PostgreSQL
   |-- Row Level Security
   |-- Storage
-  `-- Edge Functions
+  |-- Edge Functions
+  `-- PostgreSQL transaction RPCs
 ```
 
 - React Query manages server-state caching and mutations.
 - Supabase Auth identifies the signed-in user.
 - PostgreSQL stores organizations, properties, units, leases, tenants, staff, maintenance, invoices and messages.
 - RLS protects organization and user-owned records in the database.
-- Supabase Edge Functions perform privileged invite-redemption steps.
+- Greenfield organization, membership, invitation, staff lifecycle and lease transactions are narrowly granted PostgreSQL RPCs. The current frontend and legacy Edge Function flows are not yet integrated with this database model.
 - The seed script uses the Supabase service role only for local/demo administration.
 
 Read [Architecture](docs/architecture.md), [Database](docs/database.md), [Security](docs/security.md) and [User Flows](docs/user-flows.md) for implementation details.
@@ -104,6 +105,13 @@ pnpm build     # create a production build
 pnpm preview   # preview the production build
 pnpm seed      # seed local/demo data with privileged administrative access
 pnpm verify:client-secrets # verify configured server secret values are absent from dist/
+pnpm test      # run Vitest
+pnpm test:coverage # run Vitest with V8 coverage
+pnpm test:e2e  # run the Playwright smoke test
+pnpm test:seed-safety # verify seed guards
+supabase db reset --local # rebuild only the disposable local database
+supabase test db # run pgTAP database suites
+bash supabase/tests/database/transaction_concurrency.sh # run independent-session DB tests
 ```
 
 ### Seed data
@@ -151,8 +159,10 @@ Before relying on organization-scoped behavior, review the RLS policy matrix and
 - Billing values and some dashboard figures are not all derived from live transactional records.
 - Analytics and maintenance detail routes are paused.
 - Voice, video, attachment and other messaging actions are placeholder controls.
-- Automated test coverage is not yet included in the package scripts.
-- CI/CD and production deployment configuration need to be documented and validated.
+- The frontend still queries legacy `user_roles` and is not integrated with the greenfield membership/RPC model.
+- Invoice generation, payments, allocations, refunds, maintenance and messaging transaction operations remain deferred.
+- Unresolved maintenance assignments can block staff lifecycle changes; immediate access revocation must be addressed before production readiness.
+- CI is configured but no GitHub Actions run is claimed. Production deployment remains unvalidated.
 
 These gaps are intentional and are recorded rather than hidden behind mock success states.
 
@@ -165,6 +175,7 @@ These gaps are intentional and are recorded rather than hidden behind mock succe
 - [User Flows](docs/user-flows.md)
 - [Security](docs/security.md)
 - [Testing](docs/testing.md)
+- [Database test instructions](supabase/tests/database/README.md)
 
 ## Contributing
 

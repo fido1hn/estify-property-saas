@@ -127,6 +127,21 @@ select ok(
   'audit actor deletion is restricted and cannot require mutating an append-only audit row'
 );
 
+select ok(
+  exists(select 1 from information_schema.columns where table_schema = 'public'
+    and table_name = 'property_staff_assignments' and column_name = 'cancelled_at' and data_type = 'timestamp with time zone')
+  and exists(select 1 from pg_constraint where conrelid = 'public.property_staff_assignments'::regclass
+    and conname = 'property_staff_assignments_cancelled_at_ck'),
+  'staff assignment cancellation is represented as a constrained timestamp without rewriting its scheduled interval'
+);
+
+select ok(
+  exists(select 1 from pg_indexes where schemaname = 'public'
+    and indexname = 'property_staff_assignments_active_profile_uq'
+    and indexdef like '%cancelled_at IS NULL%'),
+  'cancelled staff assignments no longer occupy the active property assignment slot'
+);
+
 -- Deterministic disposable fixtures for the integrity constraints below.
 insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000001'),
@@ -151,19 +166,31 @@ select lives_ok(
 );
 
 select throws_ok(
-  $$insert into public.staff_profiles (organization_id, membership_id)
-    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001')$$,
-  '23503',
-  'insert or update on table "staff_profiles" violates foreign key constraint "staff_profiles_staff_membership_fkey"',
-  'an owner membership cannot have a staff profile'
+  $$insert into public.staff_profiles (organization_id, membership_id, employment_status)
+    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'active')$$,
+  '23514',
+  'active staff profile requires an active staff membership',
+  'an owner membership cannot have an active staff profile'
 );
 
 select throws_ok(
-  $$insert into public.staff_profiles (organization_id, membership_id)
-    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002')$$,
-  '23503',
-  'insert or update on table "staff_profiles" violates foreign key constraint "staff_profiles_staff_membership_fkey"',
-  'an admin membership cannot have a staff profile'
+  $$insert into public.staff_profiles (organization_id, membership_id, employment_status)
+    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'active')$$,
+  '23514',
+  'active staff profile requires an active staff membership',
+  'an admin membership cannot have an active staff profile'
+);
+select lives_ok(
+  $$insert into public.staff_profiles (organization_id, membership_id, employment_status)
+    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'inactive')$$,
+  'inactive staff history can remain linked to a promoted membership'
+);
+select throws_ok(
+  $$update public.organization_memberships set role = 'admin'
+    where id = '20000000-0000-4000-8000-000000000003'$$,
+  '23514',
+  'deactivate the staff profile before changing staff role or status',
+  'membership role cannot bypass active staff-profile deactivation'
 );
 
 insert into public.properties (id, organization_id, name, address, property_type)
@@ -178,8 +205,8 @@ select lives_ok(
 select throws_ok(
   $$insert into public.property_staff_assignments (organization_id, property_id, membership_id, permission_profile)
     values ('10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'read_only')$$,
-  '23503',
-  'insert or update on table "property_staff_assignments" violates foreign key constraint "property_staff_assignments_organization_id_membership_id_fkey"',
+  '23514',
+  'active property assignment requires an active staff membership and profile',
   'an owner cannot receive a property staff assignment without a staff profile'
 );
 
@@ -287,6 +314,12 @@ select ok(
   exists(select 1 from pg_indexes where schemaname = 'public' and indexname = 'organization_invitations_pending_email_uq')
   and exists(select 1 from pg_indexes where schemaname = 'public' and indexname = 'tenant_invitations_pending_email_uq'),
   'staff and tenant invitations have separate pending-email uniqueness'
+);
+
+select ok(
+  exists(select 1 from pg_constraint where conrelid = 'public.lease_tenants'::regclass
+    and conname = 'lease_tenants_guarantor_not_primary_ck' and contype = 'c'),
+  'lease tenant constraint prevents guarantors from being primary occupants'
 );
 
 select ok(

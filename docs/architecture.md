@@ -51,14 +51,9 @@ Supabase JavaScript client
 
 Supabase owns account credentials and sessions. The application also stores a profile and role record in public tables.
 
-The auth context:
+The current frontend auth context restores the Supabase session, subscribes to auth state changes and loads `profiles` plus the legacy `user_roles` record. The greenfield database uses `organization_memberships` for organization-specific owner/admin/staff roles and separate linked tenant identities. Frontend integration with that model is not complete; the current app must not be represented as compatible with the new migrations until its auth/data services are migrated and tested.
 
-- Calls `supabase.auth.getSession()` during initialization.
-- Subscribes to auth state changes.
-- Loads `profiles` and `user_roles` for the authenticated user.
-- Exposes a combined loading state to route guards.
-
-The database uses distinct `profiles`, `tenants`, `staff` and `user_roles` records instead of relying only on Auth metadata.
+The greenfield database uses profiles, organization memberships, staff profiles/assignments and Auth-independent tenant records. It has no `user_roles` compatibility table. The frontend's current `user_roles` query is therefore an integration gap, not the new database authorization model.
 
 ## Authorization Model
 
@@ -71,18 +66,11 @@ The application recognizes four UI roles:
 
 Frontend route guards improve navigation and user experience, but they are not an authorization boundary. Organization-scoped database access must be enforced with RLS.
 
-The current migration includes organization ownership policies for organizations and properties, unit policies for owners and occupants, invite policies for owners and basic policies for profiles and roles. Coverage for every domain table must be reviewed before claiming a complete multi-tenant model.
+The E4.1/E4.2 migrations provide the greenfield organization membership, property-scoped staff and linked-tenant authorization model, RLS policies and restricted client grants. E4.3.1 adds authenticated transaction RPCs for organization/membership, invitation, staff lifecycle and lease operations. The React route guards remain a UI convenience; PostgreSQL/RPC authorization is the security boundary. See [Database](database.md) and the approved [E3 architecture](e3-greenfield-database-architecture.md).
 
 ## Invite Redemption
 
-Staff and tenant invitations use Supabase Edge Functions:
-
-1. The browser submits an invite code and user ID.
-2. The function validates the invite state and expiration.
-3. The service-role client creates or updates the privileged role records.
-4. The invite is marked redeemed.
-
-The service-role key belongs only on the server. It must not be bundled through a Vite `VITE_*` variable.
+The greenfield database keeps organization membership invitations separate from tenant identity invitations. A tenant invitation links only the authenticated, confirmed email to the invited organization-owned tenant record; it does not create an organization membership. E4.3.1 performs creation, revocation and redemption through transaction RPCs that store token digests and revalidate authorization. The existing frontend/Edge Function paths have not been integrated with these RPCs. Service-role credentials are not part of this RPC privilege model and must never be bundled through a Vite `VITE_*` variable.
 
 ## State Management
 
@@ -118,7 +106,8 @@ The expected baseline is:
 
 - CRUD services call Supabase directly from the browser.
 - Privileged operations require a deliberately restricted server boundary.
+- The new database authorization and transaction layers are not yet wired to the frontend, which still reads the legacy `user_roles` contract.
 - Maintenance creation still needs correct property/unit tenant resolution.
-- RLS coverage is incomplete for some domain tables.
+- E4.3.1 does not yet provide invoice, payment/refund, maintenance or messaging transaction operations.
 - Some dashboard figures and billing values are presentation/demo data.
 - No background worker or queue is required by the current MVP, but recurring invoices and notifications would eventually need one.

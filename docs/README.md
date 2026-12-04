@@ -9,4 +9,6 @@ This documentation describes the implementation as it exists today. It is design
 - [Feature Status](feature-status.md): implemented, partial, demo-only and planned work
 - [User Flows](user-flows.md): end-to-end journeys and trust boundaries
 - [Security](security.md): authentication, authorization and secret-handling review
-- [Testing](testing.md): current test gaps and the planned verification strategy
+- [Testing](testing.md): available application/database checks and integration gaps
+- [Testing Foundation](testing-foundation.md): test layers and local-only baseline
+- [Local Database Tests](../supabase/tests/database/README.md): pgTAP fixtures and independent-session concurrency harness

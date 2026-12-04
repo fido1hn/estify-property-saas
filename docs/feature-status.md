@@ -8,16 +8,18 @@ Status meanings:
 - **Schema-ready:** database support exists, but the complete workflow is missing
 - **Paused:** explicitly disabled or left for later
 
+This matrix describes application workflows. The E4 greenfield schema now has organization/membership authorization and E4.3.1 transaction RPCs, but those database operations are not yet integrated with the frontend's legacy `user_roles` data contract. Database implementation status is in [Database](database.md).
+
 | Feature | Status | Evidence and caveats |
 | --- | --- | --- |
 | Supabase session restore | Implemented | `AuthContext.tsx` loads sessions and subscribes to auth changes |
 | Login | Implemented | Supabase Auth-backed login page |
-| Owner signup and onboarding | Implemented | Organization setup and profile/role creation exist |
-| Tenant signup invite flow | Implemented in parts | Edge Function exists; verify full UI and database flow |
-| Staff signup invite flow | Implemented in parts | Edge Function exists; verify full UI and database flow |
+| Owner signup and onboarding | Partial | Existing UI flow is not yet integrated with greenfield bootstrap and organization memberships |
+| Tenant signup invite flow | Partial | Legacy Edge Function/UI exists; greenfield tenant invitation and identity-linking RPCs are implemented but not integrated |
+| Staff signup invite flow | Partial | Legacy Edge Function/UI exists; greenfield organization invitation and membership RPCs are implemented but not integrated |
 | Protected routes | Implemented | Authentication guard prevents unauthenticated route access |
 | Role-based routes | Implemented | Owner/admin/staff/tenant access is mapped in `App.tsx` |
-| Organization CRUD | Partial | Owner organization operations exist; broader administration is incomplete |
+| Organization CRUD | Partial | Owner UI operations exist; greenfield bootstrap/membership transaction support exists, but app integration is incomplete |
 | Property CRUD | Implemented | Create, edit, delete and detail flows exist |
 | Property image display/upload | Partial | URL support and upload service exist; storage policies require verification |
 | Unit CRUD | Implemented in parts | Unit data access and property detail UI exist |
@@ -34,9 +36,10 @@ Status meanings:
 | Dashboard analytics | Demo-only or paused | Several values are static or not derived consistently |
 | Analytics route | Paused | Explicitly removed in `App.tsx` |
 | Settings | Partial | Layout exists; verify that account/settings actions are real |
-| RLS test suite | Missing | No role- and organization-isolation test suite is visible |
-| Automated tests | Missing | No test script or test configuration is present |
-| CI/CD | Missing | No project workflow is documented or visible |
+| Greenfield membership/invitation/lease transactions | Implemented in database | E4.3.1 RPCs cover bootstrap, membership lifecycle, separate invitation workflows and lease lifecycle; no frontend integration yet |
+| RLS and database test suite | Implemented | pgTAP tests cover current schema, policies, effective grants and transactional operations |
+| Automated tests | Implemented | Vitest, Playwright smoke tests, seed safety, pgTAP and independent-session concurrency harness are configured |
+| CI | Configured, not verified remotely | GitHub Actions runs app/database suites and local concurrency checks; no observed workflow result is claimed |
 | Production deployment | Missing | No deployment procedure is fully documented or verified |
 
 ## Status of Paused Routes

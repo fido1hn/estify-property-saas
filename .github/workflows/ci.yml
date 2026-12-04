@@ -21,7 +21,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: pnpm verify:security
       - run: pnpm test
       - run: pnpm test:coverage
       - run: pnpm test:seed-safety
@@ -48,5 +48,9 @@ jobs:
       - run: supabase start
       - run: supabase db reset --local
       - run: supabase test db
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - run: bash supabase/tests/database/transaction_concurrency.sh
       - if: always()
         run: supabase stop --no-backup

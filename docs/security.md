@@ -18,18 +18,18 @@ The auth guard redirects unauthenticated users to login. The role guard redirect
 
 ## Role Authorization
 
-The UI roles are:
+The interface currently presents these roles:
 
 - Owner
 - Admin
 - Staff
 - Tenant
 
-The database role is stored in `user_roles`. Route access and navigation should be derived from this record rather than user-provided browser state.
+The greenfield database authorization source is `organization_memberships`: one owner/admin/staff role per user and organization, with independent tenant records optionally linked to Auth. Property staff permissions come from active assignments and permission profiles, not job titles. The React app still reads the legacy `user_roles` table and has not yet been integrated with this model.
 
 ## Organization Isolation
 
-The organization is the main tenant boundary for owners and properties. RLS policies must ensure that operations join through:
+The organization is the database tenant boundary. E4.2 RLS and E4.3.1 transaction RPCs enforce relationships through:
 
 ```text
 authenticated user
@@ -48,22 +48,7 @@ Tests must cover both allowed and denied access:
 
 ## Invite Functions
 
-The tenant and staff Edge Functions:
-
-- Validate invite code
-- Check pending status
-- Check expiration
-- Create role/domain records
-- Mark the invite redeemed
-
-They currently use permissive CORS and a service-role client. Before production:
-
-- Restrict CORS origins
-- Authenticate the caller
-- Bind invite redemption to the actual authenticated user
-- Make redemption transactional or idempotent
-- Prevent invite replay or code reassignment
-- Add structured audit/error logs
+The greenfield database has separate organization-membership and tenant invitations. E4.3.1 RPCs authenticate with `auth.uid()`, require confirmed email matching, lock invitation/organization state, store only token digests, enforce expiry/revocation/one-time redemption, create membership or link tenant identity atomically, and audit successful state changes. Tenant invitation redemption does not grant organization membership. The existing frontend/Edge Function flows are not yet wired to these RPCs; review them separately before enabling them against the new schema.
 
 ## Service-Role Secret Handling
 
@@ -82,9 +67,9 @@ The seed script reads server-only variables from `.env.seed`, requires `SEED_ENV
 
 Gemini analysis is disabled at the `gemini-analysis` endpoint unless `GEMINI_ANALYSIS_ENABLED=true`. Do not configure the provider key while disabled. Before reactivation, implement role and organization authorization, abuse controls (per-user/org quotas, rate limits, request/concurrency bounds and timeouts), and document privacy/retention and third-party processing of submitted text. Only then configure `GEMINI_API_KEY`, `SUPABASE_ANON_KEY`, `GEMINI_ANALYSIS_ENABLED=true`, and `APP_ORIGIN` as Edge Function secrets. The Vite build must never receive the Gemini key.
 
-## RLS Testing Requirements
+## RLS and Transaction Testing
 
-At minimum, test each organization-scoped table for:
+The local pgTAP and independent-session suites exercise organization and role boundaries, direct-write grants, transactional lifecycle changes and concurrency. At minimum, continue testing each organization-scoped table for:
 
 - Owner select/insert/update/delete
 - Admin select/insert/update/delete

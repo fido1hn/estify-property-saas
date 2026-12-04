@@ -1,169 +1,46 @@
-# Database Model
+# Database Architecture and Implementation Status
 
-## Schema Source
+## Source of truth
 
-The initial schema and RLS migration is:
+The approved target model is documented in [E3 greenfield database architecture](e3-greenfield-database-architecture.md). The clean local schema is built by the ordered Supabase migrations:
 
-`supabase/migrations/20260211114908_init_tables_with_rls.sql`
+1. `20261130000100_estify_initial_schema.sql` — final tables, relationships, constraints, indexes, RLS enabled, and restricted default privileges.
+2. `20261130000200_estify_authorization.sql` — authorization helpers, organization and property scopes, tenant visibility, RLS policies, and the minimum authenticated table privileges.
+3. `20261130000300_estify_transaction_operations.sql` — E4.3.1 transactional organization, membership, invitation, staff lifecycle and lease operations.
 
-Generated TypeScript types are in `types/database.types.ts`.
+These migrations define the greenfield schema. Do not apply or document the former `user_roles`, `unit_occupants`, or owner-pointer model as the current database design. The approved E3 document is not changed by implementation notes in this file.
 
-## Core Entity Relationship
+## E4.3.1 transaction surface
 
-```text
-auth.users
-  |-- profiles
-  |-- user_roles
-  |-- organizations.owner_id
-  |-- tenants
-  |-- staff
-  `-- unit_occupants
+The migration provides authenticated RPCs for:
 
-organizations
-  |-- properties
-  |-- staff_invites
-  `-- tenant_invites
+- Atomic organization bootstrap and initial owner membership.
+- Organization invitation creation, revocation and redemption; membership suspension, reactivation, removal, role changes and ownership transfer.
+- Tenant invitation creation, revocation and identity linking. Tenant identity remains independent of organization membership and lease existence.
+- Lease creation, tenant/guarantor occupancy, scheduling, activation, voiding, termination and natural ending.
 
-properties
-  |-- units
-  |-- staff_assignments
-  `-- maintenance_requests
+Owners may invite administrators or staff; administrators may invite staff only. Membership removal is archival through status and event history, and removed memberships require a fresh invitation to reactivate. Lease transitions are `draft → scheduled|void`, `scheduled → active|void`, and `active → ended|terminated`; terminal leases cannot reopen. Lease and tenant occupancy ranges use half-open date intervals, and only eligible non-guarantor primary tenants satisfy activation.
 
-units
-  |-- unit_occupants
-  |-- leases
-  `-- maintenance_requests
+Membership and lease changes, invitation lifecycle changes, and staff-access closure record their related immutable events/audit entries in the same transaction. Client roles cannot directly mutate the workflow tables to bypass these RPCs.
 
-tenants
-  `-- leases
+## Security and locking
 
-leases
-  `-- invoices
+Public transaction RPCs derive the user from `auth.uid()`, use `SECURITY DEFINER` with an empty `search_path`, and are executable only by `authenticated`. Private authorization/transaction helpers have no client `EXECUTE` grants. `anon` and `service_role` receive no direct table privileges; E4.3.1 does not add service-role table access.
 
-invoices
-  `-- payments
+Membership and invitation operations serialize organization state using the organization row lock. Lease operations acquire locks in organization → property → unit → lease order. This serializes lease obligations with property/unit archival and authorization changes that use the same organization lock. Staff profile and assignment eligibility is checked against current membership and active property assignment state.
 
-maintenance_requests
-  `-- maintenance_events
-```
+## Verification
 
-## Major Entities
+The local database suite checks RLS and schema/catalog properties, transaction behavior and effective grants. The separate concurrency harness opens independent PostgreSQL sessions and verifies committed outcomes. Commands and limitations are in [database test instructions](../supabase/tests/database/README.md) and [testing overview](testing.md).
 
-| Entity | Purpose |
-| --- | --- |
-| `profiles` | Public identity, contact and avatar fields |
-| `user_roles` | Application role for owner, admin, staff or tenant |
-| `organizations` | Top-level tenant boundary for an owner |
-| `properties` | Buildings or real estate assets belonging to an organization |
-| `units` | Individual rentable units inside a property |
-| `tenants` | Tenant account state |
-| `staff` | Staff account state |
-| `staff_assignments` | Staff assignment to a property and staff role |
-| `unit_occupants` | Active or historical tenant occupancy |
-| `leases` | Relationship between a tenant and unit, with rent and dates |
-| `maintenance_requests` | Repair and maintenance work |
-| `maintenance_events` | Status transitions for maintenance |
-| `invoices` | Amounts due under leases |
-| `payments` | Recorded payment amounts and methods |
-| `messages` | Direct sender/receiver messages |
-| `tenant_invites` | Tenant onboarding invitations |
-| `staff_invites` | Staff onboarding invitations |
+## Deferred work and known decisions
 
-## Enums
+E4.3.1 is database support, not a completed application workflow. The React application still queries the legacy `user_roles` table, so frontend/Auth/service integration with organization memberships and these RPCs remains required.
 
-The schema includes enums for:
+Additional requirements:
 
-- Building type
-- Invoice status
-- Lease status
-- Maintenance priority
-- Maintenance status
-- Staff invite status
-- Staff role
-- Staff status
-- Tenant invite status
-- Tenant status
-- User role
-
-Enums provide clear status domains, but lifecycle rules should be implemented and tested at the data-access boundary as workflows mature.
-
-## Money Representation
-
-Invoices and leases use:
-
-- `rent_kobo`
-- `amount_kobo`
-
-The UI converts `kobo / 100` for display. Money should continue to use integer minor units in database records and calculations. Avoid floating-point currency arithmetic.
-
-Before production use, also define:
-
-- Currency code or organization currency
-- Decimal display convention
-- Refund or reversal behavior
-- Payment idempotency
-- Invoice status transitions
-- Partial payment handling
-
-## Relationships and Constraints
-
-Important constraints visible in the migration include:
-
-- Units reference properties.
-- Leases reference units and tenants.
-- Each lease has one unit in the model.
-- Invoices reference leases.
-- Payments reference invoices.
-- Maintenance requests reference properties, units and creators.
-- Maintenance events reference requests and the user who changed status.
-
-Some payload fields and domain relationships should be verified against the migration rather than inferred from UI models.
-
-## RLS Coverage
-
-The migration enables RLS on domain tables, but policy coverage differs.
-
-More complete policy families exist for:
-
-- Organizations
-- Profiles
-- Properties
-- Staff invites
-- Tenant invites
-- Units
-- User roles
-
-The maintenance, invoice, lease, payment, tenant, staff, assignment and message policy coverage should be audited table by table and tested across roles and organizations.
-
-The database policy must answer:
-
-1. Can an owner see all organization data?
-2. Can an admin act within the same organization?
-3. Can staff see only assigned work?
-4. Can tenants see only their lease and unit information?
-5. Can one organization access another organization's records?
-6. Can privileged invite operations be performed without exposing the service role?
-
-## Migration Workflow
-
-```bash
-supabase start
-supabase db reset
-supabase status
-```
-
-`supabase db reset` is destructive. Use it only in disposable local environments.
-
-Create future schema changes through a new migration rather than editing an applied migration in shared environments.
-
-## Seed Data
-
-`seed-db.ts` creates demonstration users and domain records using administrative access. It requires an explicitly approved disposable target via `.env.seed`, verifies the project reference, refuses remote targets without a second explicit opt-in, performs no automatic deletion, and exits on write errors. Existing demo data must be cleaned up manually by reviewed IDs until the schema supports a seed ownership marker.
-
-The seed script should:
-
-- Be used only in local/demo environments
-- Use server-only administrative credentials
-- Avoid deleting production or mixed customer data
-- Clearly identify seed auth accounts
-- Keep generated credentials out of source control
+- Historical, non-void leases may establish a tenant-to-property relationship for leasing staff invitations, including ended/terminated leases. This is provisional; E3 does not explicitly require it.
+- Invitation redemption revalidates the creator's current authorization. If the creator later regains the required role/status before expiry or revocation, the invitation may again be redeemed.
+- A never-activated scheduled lease starting today cannot be voided or terminated that day without either fabricating activation or creating an empty occupancy interval. Define cancellation semantics before implementing the resolution.
+- Unresolved maintenance assignments block certain staff suspension, removal and promotion transitions. Maintenance operations must support immediate access revocation without first completing the unresolved work before production readiness.
+- Invitation email delivery, metadata/assignment management operations, invoice generation, payments/allocations, refunds, maintenance and messaging transactions, application integration and background lifecycle processing remain deferred.

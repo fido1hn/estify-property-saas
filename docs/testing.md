@@ -1,99 +1,28 @@
 # Testing
 
-## Current State
+## Available checks
 
-The repository currently has no visible test script or test configuration in `package.json`.
+| Command | Coverage |
+| --- | --- |
+| `pnpm test` | Vitest unit/component tests |
+| `pnpm test:coverage` | Vitest with V8 coverage report |
+| `pnpm test:e2e` | Playwright browser smoke test against local Vite preview |
+| `pnpm test:seed-safety` | Runtime tests for safe seed configuration and cleanup rules |
+| `pnpm typecheck:frontend` | React/Vite TypeScript project |
+| `pnpm typecheck:seed` | Seed/runtime TypeScript project |
+| `pnpm typecheck:edge:gemini` | Deno check for the Gemini Edge Function |
+| `pnpm verify:security` | Production Vite build and configured client-secret scan |
+| `supabase test db` | Full local pgTAP schema, RLS, grant and transaction suites |
+| `bash supabase/tests/database/transaction_concurrency.sh` | Independent-session database races; requires local Supabase and `psql` |
 
-The immediate verification command is:
+For database setup, safety guards and limitations, see the [local database test instructions](../supabase/tests/database/README.md). The CI workflow runs application/browser/database suites with local services and no hosted project credentials. GitHub Actions has not been reported as passing unless a workflow run is observed.
 
-```bash
-pnpm build
-```
+## E4.3.1 coverage
 
-This validates the production frontend build but does not cover database authorization or business workflows.
+Database tests use PostgreSQL's actual `authenticated`/`anon` roles and synthetic local Auth identities. They cover organization isolation; membership, invitation and tenant identity operations; staff eligibility and assignment closure; lease status/date/occupancy rules; immutable history; effective SQL privileges; and selected rollback behavior.
 
-## Recommended Test Layers
+The independent-session harness verifies contested outcomes and final persisted state. Its current 16 scenarios cover invitation races, owner lifecycle, staff assignment/authorization races, lease overlap and property archival. Sequential pgTAP assertions are not treated as concurrency tests.
 
-## 1. Unit and Component Tests
+## Gaps before production
 
-Use Vitest and React Testing Library when test tooling is added.
-
-Start with:
-
-- User-role mapping
-- Route guard behavior
-- Loading and error states
-- Form validation
-- Currency formatting
-- Maintenance status transition rules
-- Invoice status transition rules
-
-## 2. Supabase Integration Tests
-
-Run against a disposable local Supabase database.
-
-Test:
-
-- Migration application
-- Seed script behavior
-- Profile and role creation
-- Organization ownership
-- Property and unit CRUD
-- Tenant invite redemption
-- Staff invite redemption
-- Maintenance create/update/delete
-- Invoice and payment operations
-
-## 3. RLS Authorization Tests
-
-Test the same operations under separate authenticated users.
-
-Cover:
-
-- Owner allowed within their organization
-- Admin allowed within their organization
-- Staff allowed for assigned work
-- Tenant allowed for owned/occupied records
-- Cross-organization denial
-- Anonymous denial
-- Missing profile/role denial
-
-RLS tests are a release blocker for organization-scoped features.
-
-## 4. Edge Function Tests
-
-Test:
-
-- Valid pending invite
-- Expired invite
-- Redeemed invite
-- Revoked invite
-- Invalid code
-- Missing authenticated user
-- Replay/redeem attempt
-- Partial database failure
-
-## 5. End-to-End Tests
-
-Add Playwright or another browser runner for critical journeys:
-
-1. Owner signup and organization setup
-2. Property and unit creation
-3. Tenant invite redemption
-4. Tenant maintenance submission
-5. Staff status update
-6. Invoice visibility
-7. Sign out and protected-route behavior
-
-## CI Expectations
-
-A baseline pull-request workflow should:
-
-1. Install with pnpm
-2. Run formatting or lint checks if configured
-3. Run TypeScript or build validation
-4. Start or connect to disposable Supabase
-5. Apply migrations
-6. Run integration/RLS tests
-7. Run selected end-to-end tests
-8. Block merges on failures
+Passing database tests do not mean the app is production-ready. The frontend still uses the legacy `user_roles` data contract and must be integrated with organization memberships and transaction RPCs. Invoice, payment, allocation, refund, maintenance and messaging operations are not implemented in E4.3.1. Production deployments, real email delivery, provider webhooks and retention policies need their own tests and operational review.
