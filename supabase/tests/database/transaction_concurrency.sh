@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Fail with a useful message before repository validation or database access
+# when the runner is missing one of this script's external dependencies.
+for dependency in dirname rg psql mktemp cat rm basename sleep seq tail; do
+  if ! command -v "$dependency" >/dev/null 2>&1; then
+    printf 'Required command not found: %s\n' "$dependency" >&2
+    exit 2
+  fi
+done
+
 # This runner intentionally accepts only Supabase's default local PostgreSQL
 # endpoint. It refuses a caller-supplied remote URL and requires an empty local
 # organization table before creating disposable fixtures.
