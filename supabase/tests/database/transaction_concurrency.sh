@@ -38,9 +38,27 @@ if [[ "$(psql "$db_url" -X -v ON_ERROR_STOP=1 -Atqc 'select count(*) from public
   exit 2
 fi
 
-tmp_dir="$(mktemp -d /private/tmp/estify-e43-concurrency.XXXXXX)"
+tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/estify-e43-concurrency.XXXXXX")"
 cleanup() {
   local exit_status=$?
+
+  # Stop and reap any independent sessions still running if a scenario failed
+  # or the harness was interrupted. On success, all scenario processes have
+  # already been waited for by their assertion helpers.
+  local -a background_pids=()
+  local pid
+  while IFS= read -r pid; do
+    if [[ -n "$pid" ]]; then
+      background_pids+=("$pid")
+    fi
+  done < <(jobs -pr)
+  if [[ "${#background_pids[@]}" -gt 0 ]]; then
+    kill "${background_pids[@]}" 2>/dev/null || true
+    for pid in "${background_pids[@]}"; do
+      wait "$pid" 2>/dev/null || true
+    done
+  fi
+
   if [[ "$exit_status" -ne 0 ]]; then
     for log_file in "$tmp_dir"/*.log; do
       if [[ -f "$log_file" ]]; then
@@ -53,6 +71,8 @@ cleanup() {
   return "$exit_status"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 psql "$db_url" -X -v ON_ERROR_STOP=1 -q <<'SQL'
 insert into auth.users (id, email, email_confirmed_at) values
